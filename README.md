@@ -10,14 +10,47 @@
 z:\plc\
 ├── api.php                  # Backend รับข้อมูลจาก Python และส่งให้หน้าเว็บ
 ├── index.html               # Frontend Dashboard แสดงผล
-├── read_plc.py              # สคริปต์ Python เชื่อมต่อ PLC และยิงข้อมูลไป API
+├── plc_proxy.py             # ⭐ MC Protocol Proxy + Dashboard Reader (แนะนำให้ใช้)
+├── read_plc.py              # [Legacy] เชื่อมต่อ PLC โดยตรง (ใช้ได้เมื่อไม่มี SCADA)
 ├── pymcprotocol/            # โฟลเดอร์ไลบรารีสำหรับการคุยกับ Mitsubishi PLC (โหมด Offline)
 └── current_plc_data.json    # [ระบบจะสร้างอัตโนมัติ] ไฟล์เก็บข้อมูลล่าสุด
 ```
 
 ---
 
-## ⚙️ วิธีการติดตั้งและรันระบบ
+## 🔀 การทำงานพร้อมกันกับ SCADA (แนะนำ)
+
+PLC Mitsubishi รองรับ TCP connection ต่อ port ได้จำกัด ทำให้ SCADA กับ `read_plc.py` ชนกันได้ วิธีแก้คือใช้ **`plc_proxy.py`** เป็น MC Protocol Proxy ซึ่ง**ไม่ต้องแก้ไขการตั้งค่าใน PLC เลย**
+
+```
+เดิม (ชนกัน):
+  SCADA     ──► PLC:7007  ❌
+  read_plc  ──► PLC:7007  ❌
+
+ใหม่ (ทำงานพร้อมกัน):
+  SCADA     ──► Proxy (server_ip):7007 ──┐
+                                          ├──► PLC:7007  ✅
+  Dashboard ◄── api.php  ◄──  Proxy ──────┘
+```
+
+### วิธีติดตั้ง
+
+**ฝั่ง Server** — รัน Proxy แทน `read_plc.py`:
+```bash
+cd z:\plc
+python plc_proxy.py
+```
+
+**ฝั่ง SCADA** — เปลี่ยน IP ของ PLC ในโปรแกรม SCADA เพียงอย่างเดียว:
+- จาก: `192.168.3.40` (IP ของ PLC จริง)
+- เป็น: IP ของเครื่อง Server ที่รัน `plc_proxy.py` อยู่
+- Port ยังคงเป็น `7007` เหมือนเดิมทุกอย่าง
+
+> SCADA จะ "คิดว่า" กำลังคุยกับ PLC โดยตรง เพราะ proxy ส่งต่อทุก request/response แบบโปร่งใส
+
+---
+
+## ⚙️ วิธีการติดตั้งและรันระบบ (แบบไม่มี SCADA)
 
 เนื่องจากเครื่อง Server ไม่มีอินเทอร์เน็ต ระบบจึงถูกออกแบบมาให้เป็น **Offline-First** (Vanilla Setup)
 
@@ -44,6 +77,16 @@ z:\plc\
 ---
 
 ## 🔄 การทำงานของระบบ
+
+### แบบมี SCADA (ใช้ plc_proxy.py)
+1. `plc_proxy.py` เชื่อมต่อกับ PLC และเปิด port รอรับ connection จาก SCADA
+2. SCADA ส่ง request มาที่ proxy → proxy forward ไปยัง PLC จริง → ส่ง response กลับ SCADA
+3. `plc_proxy.py` อ่านค่า D511 ทุกๆ 2 วินาทีแบบ parallel กับ SCADA (ผ่าน connection เดียวกัน)
+4. `plc_proxy.py` ยิง POST request ข้อมูลไปยัง `api.php`
+5. `api.php` เซฟข้อมูลลงในไฟล์ `current_plc_data.json`
+6. เบราว์เซอร์หน้า `index.html` fetch API ทุกๆ 2 วินาที แสดงผล Real-time
+
+### แบบไม่มี SCADA (ใช้ read_plc.py)
 1. `read_plc.py` อ่านข้อมูลจาก PLC ทุกๆ 2 วินาที
 2. `read_plc.py` ยิง POST request ข้อมูลไปยัง `api.php`
 3. `api.php` รับค่ามา และเซฟทับข้อมูลลงในไฟล์ `current_plc_data.json`
