@@ -1,0 +1,255 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Mitsubishi PLC Dashboard</title>
+    <style>
+        /* CSS แบบ Clean & Modern (Vanilla CSS) */
+        :root {
+            --bg-color: #f8f9fa;
+            --primary: #0d6efd;
+            --card-bg: #ffffff;
+            --text-main: #333333;
+            --text-muted: #6c757d;
+            --border: #dee2e6;
+            --success: #198754;
+            --danger: #dc3545;
+        }
+
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background-color: var(--bg-color);
+            color: var(--text-main);
+            margin: 0;
+            padding: 40px 20px;
+            display: flex;
+            justify-content: center;
+        }
+
+        .container {
+            background: var(--card-bg);
+            padding: 30px;
+            border-radius: 12px;
+            box-shadow: 0 8px 24px rgba(0,0,0,0.05);
+            width: 100%;
+            max-width: 600px;
+        }
+
+        .header {
+            text-align: center;
+            margin-bottom: 30px;
+        }
+
+        .header h1 {
+            color: var(--primary);
+            margin: 0 0 10px 0;
+            font-size: 1.8rem;
+        }
+
+        .header p {
+            color: var(--text-muted);
+            margin: 0;
+        }
+
+        .data-card {
+            background: #f1f8ff;
+            border: 1px solid #cce5ff;
+            border-radius: 10px;
+            padding: 30px;
+            text-align: center;
+            margin-bottom: 30px;
+            transition: transform 0.2s;
+        }
+
+        .data-card:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 4px 12px rgba(13, 110, 253, 0.1);
+        }
+
+        .value-title {
+            font-size: 1.1rem;
+            color: var(--text-muted);
+            margin-bottom: 10px;
+        }
+
+        .value-display {
+            font-size: 4rem;
+            font-weight: 700;
+            color: var(--primary);
+            line-height: 1;
+            margin-bottom: 15px;
+        }
+
+        .status {
+            font-size: 0.9rem;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 8px;
+        }
+
+        .indicator {
+            width: 10px;
+            height: 10px;
+            border-radius: 50%;
+            background-color: var(--text-muted); /* Default offline color */
+        }
+
+        .indicator.active {
+            background-color: var(--success);
+            animation: pulse 1.5s infinite;
+        }
+
+        .indicator.error {
+            background-color: var(--danger);
+        }
+
+        @keyframes pulse {
+            0% { box-shadow: 0 0 0 0 rgba(25, 135, 84, 0.4); }
+            70% { box-shadow: 0 0 0 10px rgba(25, 135, 84, 0); }
+            100% { box-shadow: 0 0 0 0 rgba(25, 135, 84, 0); }
+        }
+
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            font-size: 0.95rem;
+        }
+
+        th, td {
+            padding: 12px 15px;
+            text-align: left;
+            border-bottom: 1px solid var(--border);
+        }
+
+        th {
+            background-color: #f8f9fa;
+            color: var(--text-muted);
+            font-weight: 600;
+            text-transform: uppercase;
+            font-size: 0.85rem;
+            letter-spacing: 0.5px;
+        }
+
+        tbody tr:hover {
+            background-color: #f8f9fa;
+        }
+
+        .log-section h3 {
+            color: var(--text-main);
+            margin-bottom: 15px;
+            font-size: 1.2rem;
+            border-bottom: 2px solid var(--primary);
+            display: inline-block;
+            padding-bottom: 5px;
+        }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <div class="header">
+        <h1>Mitsubishi PLC Monitor</h1>
+        <p>Real-time Data Acquisition System</p>
+    </div>
+    
+    <div class="data-card">
+        <div class="value-title">Device: <strong style="color: #333;">D511</strong></div>
+        <div class="value-display" id="current-value">--</div>
+        <div class="status">
+            <div class="indicator" id="live-indicator"></div>
+            <span id="last-update">Waiting for data connection...</span>
+        </div>
+    </div>
+
+    <div class="log-section">
+        <h3>Recent Logs</h3>
+        <table>
+            <thead>
+                <tr>
+                    <th>ID</th>
+                    <th>Device</th>
+                    <th>Value</th>
+                    <th>Timestamp</th>
+                </tr>
+            </thead>
+            <tbody id="log-table-body">
+                <tr>
+                    <td colspan="4" style="text-align: center; color: var(--text-muted);">No data available</td>
+                </tr>
+            </tbody>
+        </table>
+    </div>
+</div>
+
+<script>
+    // ==========================================
+    // FRONTEND LOGIC (Vanilla JS)
+    // ==========================================
+    
+    // ตั้งค่า URL ของ API (เปลี่ยนให้ตรงกับ Server ของคุณ)
+    const API_URL = 'api.php'; 
+    const REFRESH_RATE = 2000; // ดึงข้อมูลทุกๆ 2 วินาที (2000 ms)
+
+    // DOM Elements
+    const valueDisplay = document.getElementById('current-value');
+    const updateText = document.getElementById('last-update');
+    const indicator = document.getElementById('live-indicator');
+    const tableBody = document.getElementById('log-table-body');
+
+    async function fetchPlcData() {
+        try {
+            // ดึงข้อมูลผ่าน Fetch API (ไม่รีเฟรชหน้าเว็บ)
+            const response = await fetch(API_URL);
+            
+            if (!response.ok) throw new Error('Network response was not ok');
+            
+            const result = await response.json();
+
+            if (result.status === 'success' && result.data && result.data.length > 0) {
+                const latestData = result.data[0];
+                
+                // อัปเดตค่าล่าสุด
+                valueDisplay.innerText = latestData.value;
+                updateText.innerText = `Last updated: ${latestData.created_at}`;
+                
+                // เปลี่ยนสถานะเป็น Active (สีเขียวกะพริบ)
+                indicator.className = 'indicator active';
+
+                // สร้างตารางประวัติข้อมูล
+                tableBody.innerHTML = '';
+                result.data.forEach(row => {
+                    const tr = document.createElement('tr');
+                    tr.innerHTML = `
+                        <td>#${row.id}</td>
+                        <td>${row.device}</td>
+                        <td style="font-weight: 600; color: var(--primary);">${row.value}</td>
+                        <td>${row.created_at}</td>
+                    `;
+                    tableBody.appendChild(tr);
+                });
+            } else if (result.data && result.data.length === 0) {
+                // เชื่อมต่อ API ได้ แต่ยังไม่มีข้อมูล
+                updateText.innerText = 'Connected, but no data in database.';
+                indicator.className = 'indicator';
+            }
+        } catch (error) {
+            console.error('Error fetching PLC data:', error);
+            
+            // แสดงสถานะ Error (สีแดง)
+            indicator.className = 'indicator error';
+            updateText.innerText = 'Connection to API failed. Retrying...';
+            updateText.style.color = 'var(--danger)';
+        }
+    }
+
+    // เริ่มทำงานครั้งแรกทันที
+    fetchPlcData();
+    
+    // ตั้งเวลาให้ฟังก์ชันทำงานซ้ำตาม REFRESH_RATE
+    setInterval(fetchPlcData, REFRESH_RATE);
+</script>
+
+</body>
+</html>
